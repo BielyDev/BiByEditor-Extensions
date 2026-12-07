@@ -2,8 +2,9 @@ extends EditorExtension
 ## Extensão "Baixar link": Editor > Extensions > Download link…
 ##
 ## Baixa o vídeo (ou só o áudio) de um link, sem converter para MP3, e põe o arquivo na biblioteca.
-##  - Sites de vídeo (YouTube etc.): precisa do yt-dlp e do ffmpeg (programas separados).
-##    O yt-dlp é procurado nesta pasta da extensão, ao lado do editor e no PATH do sistema.
+##  - Sites de vídeo (YouTube etc.): precisa do yt-dlp e do ffmpeg (programas separados). São os mesmos do editor
+##    (UrlAudio.ytdlp_path e Ffmpeg.path); a janela tem botões para baixá-los (Project.ytdlp_download e
+##    Project.ffmpeg_download, que continuam com a janela fechada) e para atualizar o yt-dlp.
 ##  - Link direto de um arquivo de vídeo/áudio: só precisa do ffmpeg (copia sem recodificar).
 ## Baixe só o que você tem direito de usar: muitos sites proíbem o download nos termos de uso.
 
@@ -18,7 +19,6 @@ var settings: Dictionary = {}
 
 
 func _extension_enable() -> void:
-	Converter.extension_folder = extension_dir
 	load_settings()
 	add_menu_item(Text.t("Download link…"), open_dialog)
 
@@ -69,7 +69,7 @@ func _on_download_requested(_url: String, _chosen: Dictionary) -> void:
 	task = TaskTracker.begin(Text.t("Downloading link"))
 	TaskTracker.update(task, -1.0, _url.get_slice("://", 1).get_slice("/", 0))
 	thread = Thread.new()
-	thread.start(run_download.bind(_url, _job_options, Ffmpeg.path(), Converter.ytdlp_path()))
+	thread.start(run_download.bind(_url, _job_options, Ffmpeg.path(), UrlAudio.ytdlp_path()))
 
 
 ## Roda na Thread: só arquivos e processos, nada de nós nem do Project.
@@ -122,7 +122,23 @@ class Text:
 		"Many sites forbid downloading in their terms of use. Only download what you are allowed to.": "Muitos sites proíbem o download nos termos de uso. Baixe só o que você tem permissão.",
 		"This is not a valid link. It must start with http:// or https://.": "Este link não é válido. Ele deve começar com http:// ou https://.",
 		"ffmpeg was not found. Install it or put ffmpeg.exe in the ffmpeg folder next to the editor.": "O ffmpeg não foi encontrado. Instale-o ou coloque o ffmpeg.exe na pasta ffmpeg ao lado do editor.",
-		"yt-dlp was not found. Install it, or put yt-dlp.exe in the extension folder or next to the editor. Direct links to video/audio files work without it.": "O yt-dlp não foi encontrado. Instale-o, ou coloque o yt-dlp.exe na pasta da extensão ou ao lado do editor. Links diretos para arquivos de vídeo/áudio funcionam sem ele.",
+		"yt-dlp was not found. Install it or put yt-dlp.exe in the yt-dlp folder next to the editor. Direct links to video/audio files work without it.": "O yt-dlp não foi encontrado. Instale-o ou coloque o yt-dlp.exe na pasta yt-dlp ao lado do editor. Links diretos para arquivos de vídeo/áudio funcionam sem ele.",
+		"yt-dlp was not found. Download it with the button above, install it or put yt-dlp.exe in the yt-dlp folder next to the editor. Direct links to video/audio files work without it.": "O yt-dlp não foi encontrado. Baixe-o com o botão acima, instale-o ou coloque o yt-dlp.exe na pasta yt-dlp ao lado do editor. Links diretos para arquivos de vídeo/áudio funcionam sem ele.",
+		"ffmpeg was not found. Download it with the button above, install it or put ffmpeg.exe in the ffmpeg folder next to the editor.": "O ffmpeg não foi encontrado. Baixe-o com o botão acima, instale-o ou coloque o ffmpeg.exe na pasta ffmpeg ao lado do editor.",
+		"Wait for yt-dlp to finish downloading or updating.": "Espere o yt-dlp terminar de baixar ou de atualizar.",
+		"Wait for FFmpeg to finish downloading.": "Espere o FFmpeg terminar de baixar.",
+		"yt-dlp is not installed.": "O yt-dlp não está instalado.",
+		"Download yt-dlp": "Baixar o yt-dlp",
+		"Update yt-dlp": "Atualizar o yt-dlp",
+		"Downloading yt-dlp… %d%%": "Baixando o yt-dlp… %d%%",
+		"Updating yt-dlp…": "Atualizando o yt-dlp…",
+		"yt-dlp is installed.": "O yt-dlp está instalado.",
+		"FFmpeg is not installed.": "O FFmpeg não está instalado.",
+		"Download FFmpeg (%d MB)": "Baixar o FFmpeg (%d MB)",
+		"Downloading FFmpeg… %d%%": "Baixando o FFmpeg… %d%%",
+		"FFmpeg is installed.": "O FFmpeg está instalado.",
+		"Cancel download": "Cancelar download",
+		"Installing…": "Instalando…",
 		"Could not create the temporary folder.": "Não foi possível criar a pasta temporária.",
 		"The download failed.": "O download falhou.",
 		"Could not save the file in:": "Não foi possível salvar o arquivo em:",
@@ -171,40 +187,9 @@ class Converter:
 	## Áudios que o editor não lê (ele aceita wav, ogg, mp3 e flac): viram MP3.
 	const CONVERT_TO_MP3: Array[String] = ["m4a", "aac", "opus", "wma", "oga", "weba"]
 
-	static var extension_folder: String = ""
-	static var _ytdlp: String = ""
-	static var _checked: bool = false
-
-
-	## Caminho do yt-dlp ("" se não achar). `_recheck` procura de novo (o usuário pode ter instalado com o editor aberto).
-	static func ytdlp_path(_recheck: bool = false) -> String:
-		if _checked and not _recheck:
-			return _ytdlp
-		_checked = true
-		_ytdlp = ""
-		var _candidates: Array[String] = []
-		var _bases: Array[String] = [OS.get_executable_path().get_base_dir()]
-		if not extension_folder.is_empty():
-			_bases.push_front(extension_folder)
-		for _base: String in _bases:
-			for _relative: String in ["yt-dlp.exe", "yt-dlp", "yt-dlp/yt-dlp.exe", "yt-dlp/yt-dlp", "bin/yt-dlp.exe", "bin/yt-dlp"]:
-				var _full: String = _base.path_join(_relative)
-				if FileAccess.file_exists(_full):
-					_candidates.append(_full)
-		var _home: String = OS.get_environment("HOME")
-		if not _home.is_empty():
-			_candidates.append(_home.path_join(".local/bin/yt-dlp"))
-		_candidates.append_array(["yt-dlp", "yt-dlp.exe", "/usr/bin/yt-dlp", "/usr/local/bin/yt-dlp", "/opt/homebrew/bin/yt-dlp"])
-		for _candidate: String in _candidates:
-			var _output: Array = []
-			if OS.execute(_candidate, ["--version"], _output, true) == 0:
-				_ytdlp = _candidate
-				break
-		return _ytdlp
-
 
 	static func ytdlp_available() -> bool:
-		return not ytdlp_path().is_empty()
+		return not UrlAudio.ytdlp_path().is_empty()
 
 
 	## Só http:// e https:// (nada de file://, ftp:// etc.), sem espaços nem quebras de linha.
@@ -340,7 +325,7 @@ class Converter:
 			return fail(Ffmpeg.install_hint())
 		var _direct: bool = is_direct_file(_clean)
 		if not _direct and _ytdlp_exe.is_empty():
-			return fail(Text.t("yt-dlp was not found. Install it, or put yt-dlp.exe in the extension folder or next to the editor. Direct links to video/audio files work without it."))
+			return fail(Text.t("yt-dlp was not found. Install it or put yt-dlp.exe in the yt-dlp folder next to the editor. Direct links to video/audio files work without it."))
 		var _job: String = ProjectSettings.globalize_path("user://download_link").path_join(str(Time.get_ticks_msec()))
 		if DirAccess.make_dir_recursive_absolute(_job) != OK:
 			return fail(Text.t("Could not create the temporary folder."))
@@ -426,7 +411,8 @@ class Converter:
 		return {"ok": false, "path": "", "error": _message}
 
 
-## Janela "Download link": o link, as opções (qualidade, pasta, cookies), a confirmação de direitos e o botão.
+## Janela "Download link": o link, as opções (qualidade, pasta, cookies), a confirmação de direitos, as linhas do yt-dlp e
+## do ffmpeg (baixar, atualizar) e o botão.
 class Dialog extends ConfirmationDialog:
 	signal download_requested(_url: String, _options: Dictionary)
 
@@ -443,6 +429,12 @@ class Dialog extends ConfirmationDialog:
 	var folder_dialog: FileDialog
 	var rights_check: CheckBox
 	var status_label: Label
+	var ytdlp_label: Label
+	var ytdlp_button: Button
+	var ffmpeg_row: HBoxContainer
+	var ffmpeg_label: Label
+	var ffmpeg_button: Button
+	var tool_note: Label
 
 
 	func _init() -> void:
@@ -510,6 +502,24 @@ class Dialog extends ConfirmationDialog:
 		rights_check.toggled.connect(_on_rights_toggled)
 		_box.add_child(rights_check)
 		_box.add_child(note(Text.t("Many sites forbid downloading in their terms of use. Only download what you are allowed to."), 0.7))
+		var _ytdlp_row: HBoxContainer = HBoxContainer.new()
+		ytdlp_label = Label.new()
+		ytdlp_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_ytdlp_row.add_child(ytdlp_label)
+		ytdlp_button = Button.new()
+		ytdlp_button.pressed.connect(_on_ytdlp_pressed)
+		_ytdlp_row.add_child(ytdlp_button)
+		_box.add_child(_ytdlp_row)
+		ffmpeg_row = HBoxContainer.new()
+		ffmpeg_label = Label.new()
+		ffmpeg_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ffmpeg_row.add_child(ffmpeg_label)
+		ffmpeg_button = Button.new()
+		ffmpeg_button.pressed.connect(_on_ffmpeg_pressed)
+		ffmpeg_row.add_child(ffmpeg_button)
+		_box.add_child(ffmpeg_row)
+		tool_note = note("", 0.7)
+		_box.add_child(tool_note)
 		status_label = note("", 1.0)
 		status_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 		_box.add_child(status_label)
@@ -520,6 +530,15 @@ class Dialog extends ConfirmationDialog:
 		title = Text.t("Download link")
 		ok_button_text = Text.t("Download")
 		cancel_button_text = Text.t("Cancel")
+		Project.ytdlp_download.changed.connect(refresh)
+		Project.ytdlp_download.progressed.connect(refresh)
+		Project.ytdlp_download.failed.connect(_on_tool_message)
+		Project.ytdlp_download.updated.connect(_on_tool_message)
+		Project.ytdlp_download.installed.connect(_on_tool_installed.bind("yt-dlp is installed."))
+		Project.ffmpeg_download.changed.connect(refresh)
+		Project.ffmpeg_download.progressed.connect(refresh)
+		Project.ffmpeg_download.failed.connect(_on_tool_message)
+		Project.ffmpeg_download.installed.connect(_on_tool_installed.bind("FFmpeg is installed."))
 
 
 	func quality_text(_quality: int) -> String:
@@ -560,7 +579,8 @@ class Dialog extends ConfirmationDialog:
 
 
 	func ask(_settings: Dictionary) -> void:
-		Converter.ytdlp_path(true)
+		UrlAudio.ytdlp_path(true)   # o usuário pode ter instalado o yt-dlp com o editor aberto
+		tool_note.text = ""
 		url_edit.clear()
 		start_edit.clear()
 		end_edit.clear()
@@ -591,6 +611,42 @@ class Dialog extends ConfirmationDialog:
 		var _reason: String = problem(url_edit.text.strip_edges())
 		get_ok_button().disabled = url_edit.text.strip_edges().is_empty() or not _reason.is_empty() or not rights_check.button_pressed
 		status_label.text = _reason
+		refresh_tools()
+
+
+	## Linhas do yt-dlp (versão; baixar, atualizar ou cancelar) e do ffmpeg (só aparece se falta ou está baixando).
+	func refresh_tools() -> void:
+		var _ytdlp: YtdlpDownload = Project.ytdlp_download
+		ytdlp_button.visible = true
+		ytdlp_button.disabled = _ytdlp.is_busy() and not _ytdlp.is_downloading()
+		if _ytdlp.is_downloading():
+			ytdlp_label.text = Text.t("Downloading yt-dlp… %d%%") % roundi(_ytdlp.fraction * 100.0)
+			ytdlp_button.text = Text.t("Cancel download")
+		elif _ytdlp.installing:
+			ytdlp_label.text = Text.t("Installing…")
+		elif _ytdlp.updating:
+			ytdlp_label.text = Text.t("Updating yt-dlp…")
+		elif UrlAudio.ytdlp_available():
+			ytdlp_label.text = "yt-dlp " + UrlAudio.ytdlp_version()
+			ytdlp_button.text = Text.t("Update yt-dlp")
+		else:
+			ytdlp_label.text = Text.t("yt-dlp is not installed.")
+			ytdlp_button.text = Text.t("Download yt-dlp")
+			ytdlp_button.visible = YtdlpDownload.supported()
+		var _ffmpeg: FfmpegDownload = Project.ffmpeg_download
+		ffmpeg_row.visible = _ffmpeg.is_busy() or not Ffmpeg.available()
+		ffmpeg_button.visible = true
+		ffmpeg_button.disabled = _ffmpeg.extracting
+		if _ffmpeg.request != null:
+			ffmpeg_label.text = Text.t("Downloading FFmpeg… %d%%") % roundi(_ffmpeg.fraction * 100.0)
+			ffmpeg_button.text = Text.t("Cancel download")
+		elif _ffmpeg.extracting:
+			ffmpeg_label.text = Text.t("Installing…")
+		else:
+			ffmpeg_label.text = Text.t("FFmpeg is not installed.")
+			ffmpeg_button.text = Text.t("Download FFmpeg (%d MB)") % FfmpegDownload.download_mb()
+			ffmpeg_button.visible = FfmpegDownload.supported()
+		tool_note.visible = not tool_note.text.is_empty()
 
 
 	## "" se dá para baixar; senão, o que falta.
@@ -606,9 +662,19 @@ class Dialog extends ConfirmationDialog:
 		if not Converter.is_valid_url(_url):
 			return Text.t("This is not a valid link. It must start with http:// or https://.")
 		if not Ffmpeg.available():
+			if Project.ffmpeg_download.is_busy():
+				return Text.t("Wait for FFmpeg to finish downloading.")
+			if FfmpegDownload.supported():
+				return Text.t("ffmpeg was not found. Download it with the button above, install it or put ffmpeg.exe in the ffmpeg folder next to the editor.")
 			return Text.t("ffmpeg was not found. Install it or put ffmpeg.exe in the ffmpeg folder next to the editor.")
-		if not Converter.is_direct_file(_url) and not Converter.ytdlp_available():
-			return Text.t("yt-dlp was not found. Install it, or put yt-dlp.exe in the extension folder or next to the editor. Direct links to video/audio files work without it.")
+		if Converter.is_direct_file(_url):
+			return ""
+		if Project.ytdlp_download.is_busy():
+			return Text.t("Wait for yt-dlp to finish downloading or updating.")
+		if not Converter.ytdlp_available():
+			if YtdlpDownload.supported():
+				return Text.t("yt-dlp was not found. Download it with the button above, install it or put yt-dlp.exe in the yt-dlp folder next to the editor. Direct links to video/audio files work without it.")
+			return Text.t("yt-dlp was not found. Install it or put yt-dlp.exe in the yt-dlp folder next to the editor. Direct links to video/audio files work without it.")
 		return ""
 
 
@@ -641,3 +707,37 @@ class Dialog extends ConfirmationDialog:
 		if _url.is_empty() or not problem(_url).is_empty():
 			return
 		download_requested.emit(_url, chosen())
+
+
+	func _on_ytdlp_pressed() -> void:
+		var _download: YtdlpDownload = Project.ytdlp_download
+		if _download.is_downloading():
+			_download.cancel()
+			return
+		tool_note.text = ""
+		var _error: String = _download.update() if UrlAudio.ytdlp_available() else _download.start()
+		if not _error.is_empty():
+			tool_note.text = _error
+		refresh()
+
+
+	func _on_ffmpeg_pressed() -> void:
+		var _download: FfmpegDownload = Project.ffmpeg_download
+		if _download.request != null:
+			_download.cancel()
+			return
+		tool_note.text = ""
+		var _error: String = _download.start()
+		if not _error.is_empty():
+			tool_note.text = _error
+		refresh()
+
+
+	func _on_tool_message(_message: String) -> void:
+		tool_note.text = _message
+		refresh()
+
+
+	func _on_tool_installed(_message: String) -> void:
+		tool_note.text = Text.t(_message)
+		refresh()

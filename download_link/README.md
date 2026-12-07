@@ -6,16 +6,12 @@ Extensão do editor: baixa o vídeo (ou só o áudio) de um link, como o YouTube
 1. Copie esta pasta (`download_link`) para a pasta de extensões do editor: **Editor > Extensions > Manage extensions…** e clique em "Open extensions folder" (é `user://extensions`).
 2. Na mesma tela, ligue **Baixar link**. O item aparece em **Editor > Extensions > Download link…**.
 
-## Instalar o yt-dlp (Linux)
-```
-curl -L https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp -o ~/.local/share/godot/app_userdata/EditorGodot/extensions/download_link/yt-dlp
-chmod +x ~/.local/share/godot/app_userdata/EditorGodot/extensions/download_link/yt-dlp
-```
-(No Windows: baixe o `yt-dlp.exe` da página de releases do yt-dlp e coloque na pasta da extensão.) Depois abra a janela de novo: ele procura ao abrir.
+## yt-dlp e ffmpeg
+A janela tem uma linha para cada um: se faltar, clique em **Baixar o yt-dlp** / **Baixar o FFmpeg** (baixam a versão oficial para a pasta do editor, `user://yt-dlp` e `user://ffmpeg`, e continuam com a janela fechada). Com o yt-dlp instalado, o botão vira **Atualizar o yt-dlp** (`yt-dlp -U`): os sites mudam muito e um yt-dlp velho para de funcionar.
 
 ## Programas necessários
 - **ffmpeg** (o mesmo do editor).
-- **yt-dlp** para YouTube e outros sites: instale no sistema (PATH) ou coloque o `yt-dlp.exe` / `yt-dlp` dentro desta pasta da extensão ou ao lado do editor.
+- **yt-dlp** para YouTube e outros sites: o mesmo do editor (o baixado pelo botão, o do sistema no PATH ou o `yt-dlp.exe` na pasta `yt-dlp` ao lado do editor).
 - Links diretos para um arquivo (.mp4, .mp3...) funcionam só com o ffmpeg (cópia, sem recodificar).
 - O YouTube hoje costuma exigir também um executor de JavaScript para o yt-dlp (deno ou node): se o download falhar com aviso sobre isso, instale um e mantenha o yt-dlp atualizado (`yt-dlp -U`).
 
